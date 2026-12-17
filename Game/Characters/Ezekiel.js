@@ -70,10 +70,12 @@ this.deathorbs = [];
 this.deathphase = [];
 this.meleedirect = [];
 this.targetting = [];
-this.deathshift = []
-this.angle = 0;
-this.autosummon = 75;
-
+this.deathshift = [];
+this.deathlock = [];//when ramming, the orb will move relative to the enemy, basically guaranteeing a hit
+this.angle = 100;
+this.autosummon = 20;
+this.orbspinners = 0;//newly spawned death orbs do not join in on jumping an enemy
+this.deathorbcrit = [];//do they do critical melee damage?
 
 }
 Ezekiel.prototype.listname = function(){
@@ -102,7 +104,13 @@ if(typeof this.marked == "number" && enemies.length > 0){
         if(enemies[this.marked].markedfordeathdebuff == true){
             //the current enemy is marked for death
             this.extendedbox.reassign(enemies[this.marked].x + this.px - enemies[this.marked].shift[0], enemies[this.marked].y + this.py - enemies[this.marked].shift[1], 0, 999, enemies[this.marked].size * 5);
-            this.extendedbox.showbox("rgb(100, 100, 255, 0.1)");
+            if(this.angle > 9 && this.angle < 11){
+                //signal that a crit can be done
+                this.extendedbox.showbox("rgb(150, 150, 100, 0.1)");
+            }else{
+                this.extendedbox.showbox("rgb(100, 100, 255, 0.1)");
+            }
+            
             for(let i = 0 ; i < projectiles.length ; i++){
                 if(["chaos sphere", "death orb", "boosted!"].includes(projectiles[i].name) && this.extendedbox.scanproj(i)){
                     
@@ -263,7 +271,7 @@ for(let i = 0 ; i < this.speedcause.length ; i++){
              //visual indicator of protection
              if(this.defenseaura.scanplayer()){
                
-                screen.fillStyle = "rgb(58, 0, 83)";
+                screen.fillStyle = "rgba(58, 0, 83, 0.47)";
                 circle(canvhalfx, canvhalfy, this.size+5);
     }
         }
@@ -384,7 +392,7 @@ for(let i = 0 ; i < this.speedcause.length ; i++){
             this.autosummon--;
             if(this.autosummon <= 0  && this.deathorbs.length < 5){
                 this.newOrb();
-                this.autosummon = 150;
+                this.autosummon = 90;
             }
             //hitstun
             if(this.hitstun > 0){
@@ -453,22 +461,19 @@ if(this.whipchargeattack > 2 && !inputs.includes(controls[4])){
     }
     
 }
-if(this.cooldowns[1] <= 0 && inputs.includes(controls[5])){
-    this.spec2();
-}
 if(this.cooldowns[2] <= 0 && inputs.includes(controls[6])){
     this.spec3();
 }
 }//things you can't do in hitstun
 
 //you CAN do this in hitstun
-if(this.cooldowns[3] <= 0 && inputs.includes(controls[7]) && this.canstance){
+if(this.cooldowns[1] <= 0 && inputs.includes(controls[5])){
+    this.spec2();
+}
+if(this.cooldowns[3] <= 0 && inputs.includes(controls[7])){
     this.spec4();
-    this.canstance = false;
 }
-if(this.canstance == false && !inputs.includes(controls[7])){
-    this.canstance = true
-}
+
 }
 Ezekiel.prototype.tim = function(){
 //TIM LIVES!!!
@@ -670,8 +675,9 @@ Ezekiel.prototype.DIE = function(orb){
         velocityX = (dx / magnitude) * 15;
         velocityY = (dy / magnitude) * 15;
         this.meleedirect[orb] = [velocityX, velocityY]
+        this.deathlock[orb] = [findposition(enemies[this.targetting[orb]])[0], findposition(enemies[this.targetting[orb]])[1]];
         this.deathphase[orb]--;
-    }else{
+    }else if (this.deathphase[orb] != -30.1){
         if(Math.abs(this.deathphase[orb]) > 30){
             this.targetting[orb] = null;
             this.deathphase[orb] = random(200, 300, false);
@@ -680,10 +686,30 @@ Ezekiel.prototype.DIE = function(orb){
             this.deathphase[orb]--;
             this.deathorbs[orb].x-=this.meleedirect[orb][0];
             this.deathorbs[orb].y-=this.meleedirect[orb][1];
+            if(this.deathlock[orb][0] != findposition(enemies[this.targetting[orb]])[0]){
+                console.log(this.deathlock[orb][0] + " | " + findposition(enemies[this.targetting[orb]])[0])
+                this.deathorbs[orb].x -= this.deathlock[orb][0] - findposition(enemies[this.targetting[orb]])[0];
+                this.deathlock[orb][0] = findposition(enemies[this.targetting[orb]])[0];
+            }
+            if(this.deathlock[orb][1] != findposition(enemies[this.targetting[orb]])[1]){
+                //console.log("hiy");
+                this.deathorbs[orb].y -= this.deathlock[orb][1] - findposition(enemies[this.targetting[orb]])[1];
+                this.deathlock[orb][1] = findposition(enemies[this.targetting[orb]])[1];
+            }
         }
 
 
 
+    }else{
+        //orbit and appraoch enemy
+         this.deathorbs[orb].x = (findposition(enemies[this.targetting[orb]])[0]) + (enemies[this.targetting[orb]].size + (100 - Math.pow(2, this.angle-10))) * Math.cos(this.angle + orb*(6.34/this.orbspinners));
+        this.deathorbs[orb].y = (findposition(enemies[this.targetting[orb]])[1]) + (enemies[this.targetting[orb]].size + (100 - Math.pow(2, this.angle-10))) * Math.sin(this.angle + orb*(6.34/this.orbspinners));
+        if(this.angle >= 19 || this.marked == null){
+            this.marked = null;
+            this.deathphase[orb] = 30;
+            
+
+        }
     }
     
 }else{
@@ -697,7 +723,14 @@ Ezekiel.prototype.DIE = function(orb){
      
 
      //circle(this.deathorbs[orb].x, this.deathorbs[orb].y, this.deathorbs[orb].size);
-     this.deathorbs[orb].showbox("#aaa")
+     if(this.deathorbcrit[orb] == true){
+        //I'm dumb
+       this.deathorbs[orb].showbox("#742c64")
+     }else{
+        //HERE IS SOMETHING TO BELIEVE IN
+        this.deathorbs[orb].showbox("#aaa")
+        
+     }
      this.deathshift[orb][0] = this.px;
      this.deathshift[orb][1] = this.py;
      
@@ -714,6 +747,11 @@ Ezekiel.prototype.DIE = function(orb){
         if(this.deathorbs[orb].checkenemy(i) && enemies[i].talking == false){
             playerattack = "deathorb melee"
             enemies[i].hit(32, ["physical", "slashing", "bludgeoning"]);
+            if(this.deathorbcrit[orb] == true){
+                //I SHALL CUT A PATH
+                enemies[i].hit(32, ["CRITICAL"]);
+                this.deathorbcrit[orb] = false;//yes, this does mean that if the orb somehow misses, it will retain it's crit properties
+            }
             if(enemies[i].knockback == "legacy"){
                 enemies[i].hitstun = 10;
             }
@@ -724,7 +762,7 @@ Ezekiel.prototype.DIE = function(orb){
 }
 
 Ezekiel.prototype.bonus = function(){
-    //for interrupting an attack! nothing yet...
+    //for interrupting an attack! summon 4 death orbs!
     this.newOrb(100, 0);
     this.newOrb(-100, 0);
     this.newOrb(0, 100);
@@ -765,7 +803,7 @@ if(arena.pleavedir().includes("u")){
 }
 Ezekiel.prototype.hit = function(damage, damagetype = ["true"], knockback = [0, 0], hitstun = 0, DImod = 1){
 
-        if(this.tpcooldown <=0 && damage > 1 && !damagetype.includes("unavoidable")){
+        if(this.tpcooldown <=0 && damage > 2 && !damagetype.includes("unavoidable")){
             //basically, Tim won't save you from baby damage, and he won't save you from unavoidable attacks
             this.ohshit();//fuck this shit I'm out
             this.tpcooldown = 300;
@@ -777,10 +815,15 @@ Ezekiel.prototype.hit = function(damage, damagetype = ["true"], knockback = [0, 
 
         //handle damage dealt
         var dmg = damage * ((damagetype.includes("true"))? 1:this.damagemod);
-        
 
-         if(this.stance == "ATTACK" && this.deathorbs.length > 0){
-            //only do this if damage is actually done (or don't kill death orbs if in panic stance)
+        //penalize autosummoning
+        this.autosummon += dmg*2;
+        if(this.autosummon >= 120){
+            this.autosummon = 120;
+        }
+
+         if(this.stance == "ATTACK" && this.deathorbs.length > 0 && dmg > 2){
+            //only do this if any real damage is actually done (or don't kill death orbs if in panic stance)
                 dmg/=2;
                 this.deathorbs.pop();
                 this.deathphase.pop();
@@ -788,8 +831,8 @@ Ezekiel.prototype.hit = function(damage, damagetype = ["true"], knockback = [0, 
                 this.meleedirect.pop();
                 this.deathshift.pop();
         }else if(this.stance == "PANIC" && this.deathorbs.length > 0){
-            //still reduce damage, just not as much
-            dmg *= (50 - this.deathorbs.length*2)/100;
+            //reduce damamge for every orb available
+            dmg *= (50 - this.deathorbs.length*5)/100;
             if(dmg <= 0){
                 dmg = 0;
                 return;//I doubt one will ever acquire that many death orbs, but if they do they are rewarded with straight up invincibility
@@ -987,13 +1030,45 @@ this.whipattack = true;
 
 }
 Ezekiel.prototype.spec2 = function(){
-let tp = [canvhalfx - this.Timstats[0], canvhalfy - this.Timstats[1]];
-this.Timstats[0] = canvhalfx + this.playershift[0] - this.px;
-this.Timstats[1] = canvhalfy + this.playershift[1] - this.py;
-this.Timshots = 180;
-this.px = tp[0];
-this.py = tp[1];
-this.cooldowns[1] = 30;
+    if(this.hitstun > 0 && this.deathorbs.length > 0){
+        //can be used now to escape combos!
+        this.hitstun = 0;
+        this.stance = "PANIC";
+        
+        this.cooldowns[1] = 30;
+        return;
+    }
+if(this.stance == "ATTACK"){
+    if(this.marked == null){
+        this.stance = "PANIC";
+    }else{
+        for(let i = 0 ; i < this.deathphase.length ; i++){
+            if(this.angle < 20 && this.deathphase[i] == -30.1){
+                //make orbiting orbs dash
+                this.deathphase[i] = 0;
+                if(this.angle > 9 && this.angle < 11){
+                    this.deathorbcrit[i] = true;//this deathorb crits! Nice timing!
+                }
+
+            }else if (this.angle > 19){
+                this.deathphase[i] =  -30.1;// orbit
+            }
+
+            //orbs that aren't involved while orbitting orbs exists have nothing done to them
+            
+        }
+        this.orbspinners = this.deathorbs.length;
+        this.angle = (this.angle < 20)? 30:0;// an angle of 30 means we aren't ramming
+
+    }
+}else{
+    this.stance = "ATTACK"
+}
+this.cooldowns[1] = (this.angle == 0)? 20 : 30;//you have to wait at least 2/3 of a second in order to force them to ram. If they did ram, you must wait 1 second before pulling this move off again
+if(this.angle != 0){
+    this.marked = null;//end a mark if you forced the enemy to ram
+}
+
 }
 Ezekiel.prototype.spec3 = function(){
 }
