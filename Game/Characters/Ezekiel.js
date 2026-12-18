@@ -13,7 +13,7 @@ this.size = size;
 //character poster/character color
 this.postColor = "#0000FF";
 this.color = "#0088FF";
-this.desc = ["The Summoner! Overwhelm your foes with superior numbers, and swap places with your Tim when you're in danger!", "Tim: Your skeletal companion teleports around at random and fires magical orbs at your opponents!", "    He is completely autonomous, teleports instantly when in danger, and cannot be killed. If you are damaged, he will automatically swap places with you, negating the attack, at a 10 second cooldown.", "Deathcaller: Summons a death sphere automatically every 5 seconds, up to a maximum of 5. More can be summoned by other methods.", "Death Sphere: Autonomus orbs that shoot and charge your opponents. If you are damaged, one is killed, and the damage is reduced by 50%", "Phantom: Restless spirits that relentlessly charges your opponents. Dies if not touching a mark of death", "1. Whip: A VERY long reach melee attack! A successful hit marks your opponent for death", "    When marked for death, all summons target the enemy, and summons do additional damage to marked enemies.", "  If timed, another whip attack can be done immediately after the first. This can also be charged for the ability to summon death spheres and phantoms, and the ability to interrupt attacks!", "2. Ghastly Orbit: Expend your mark to cause all death orbs to orbit and charge a single enemy!", "  Causes death orbs to orbit and defend you if no mark is available. This can be triggered again to make them attack again.", "3. Sentry: Summon a tower that viciously attacks nearby foes!", "    The tower will break if you're not near it.", "Skeletal Guard:  Tim teleports near you and summons armed skeletons to aid you. The skeletons slowly wither and die, but Tim will use his aura attack to heal them."];
+this.desc = ["The Summoner! Overwhelm your foes with superior numbers, and swap places with your Tim when you're in danger!", "Tim: Your skeletal companion teleports around at random and fires magical orbs at your opponents!", "    He is completely autonomous, teleports instantly when in danger, and cannot be killed. If you are damaged, he will automatically swap places with you, negating the attack, at a 10 second cooldown.", "Deathcaller: Summons a death sphere automatically every 3 seconds, up to a maximum of 5. More can be summoned by other methods.", "Death Sphere: Autonomus orbs that shoot and charge your opponents. If you are damaged, one is killed, and the damage is reduced by 50%", "Phantom: Restless spirits that relentlessly charges your opponents. Dies if not touching a mark of death", "1. Whip: A VERY long reach melee attack! A successful hit marks your opponent for death", "    When marked for death, all summons target the enemy, and summons do additional damage to marked enemies.", "  If timed, another whip attack can be done immediately after the first. This can also be charged for the ability to summon death spheres and phantoms, and the ability to interrupt attacks!", "2. Ghastly Orbit: Expend your mark to cause all death orbs to orbit and charge a single enemy!", "  Causes death orbs to orbit and defend you if no mark is available. This can be triggered again to make them attack again.", "3. Sentry: Summon a tower that viciously attacks nearby foes!", "    The tower will break if you're not near it.", "Skeletal Guard:  Tim teleports near you and summons armed skeletons to aid you. The skeletons slowly wither and die, but Tim will use his aura attack to heal them."];
 //game stats
 this.playershift = [0, 0];//shift the position of the player
 this.cooldowns = [0, 0, 0, 0];
@@ -76,6 +76,14 @@ this.angle = 100;
 this.autosummon = 20;
 this.orbspinners = 0;//newly spawned death orbs do not join in on jumping an enemy
 this.deathorbcrit = [];//do they do critical melee damage?
+
+//for phantoms
+this.phantombox = [];
+this.phantomshift = [];//uniquely, phantoms move relative to the marked enemy, but this doesn't mean they don't do damage to other enemies
+this.phantomsize = [];//phantoms die at 0 size
+this.phantomspeed = [];
+this.phantommaxsize = 15;
+
 
 }
 Ezekiel.prototype.listname = function(){
@@ -167,6 +175,13 @@ if(this.deathorbs.length > 0){
 for(let i = 0 ; i < this.deathorbs.length ; i++){
     this.DIE(i);
 }
+}
+
+//Phantoms!
+for(let i = 0 ; i < this.phantomshift.length ; i++){
+    if(this.phantom(i)){
+        i--;//one of the phantoms were deleted
+    };
 }
 //speedmod is ALWAYS 1 to begin with
 this.speedmod = 1;
@@ -328,13 +343,13 @@ for(let i = 0 ; i < this.speedcause.length ; i++){
                                     enemies[x].hit(10, ["interrupt"], [0, 0], 90);
                                 }
                                 enemies[x].hit(52 * (1 + this.whipboost/90), ["pain", "physical", "CRITICAL"], [9 * this.whipattack[0], 9 * this.whipattack[1]], 60);
-                                
+                                this.newPhantom();//create a new phantom
                                 //That shit hurts!
                                 for(let part = 0 ; part < 10 ; part++){
                                     projectiles.push(new movingpart(enemies[x].x + this.px + random(-13, 13), enemies[x].y + this.py + random(-13,13), random(-6, 6), random(-6, 6), 6, "hsla(197, 100.00%, 50.00%, 0.56)", random(25, 35, false)))
                                 }
-                                //crits summon orbs at 60 charge
-                                if(this.whipboost >= 60){
+                                //crits summon orbs at 30 charge
+                                if(this.whipboost >= 30){
                                 this.newOrb2(enemies[x].x + this.px + random(-30, 30), enemies[x].y + this.py + random(-30,30))
                                 }
                                 this.whip.grantimmunity(x);
@@ -360,12 +375,21 @@ for(let i = 0 ; i < this.speedcause.length ; i++){
                                 }
                                 enemies[x].hit(16 * (1 + this.whipboost/100), ["pain", "physical"], [9 * this.whipattack[0], 9 * this.whipattack[1]], 24);
                                 //OOWWWW!
+
+                                //summon orbs at half charge and when there are less than 10 orbs
+                                if(this.whipboost >= this.whipchargeattackmax/2 && this.deathorbs.length < 10){
+                                this.newOrb2(enemies[x].x + this.px + random(-30, 30), enemies[x].y + this.py + random(-30,30))
+                                }
                                 this.whip.grantimmunity(x);
                                 if(this.marked != null){
                                     enemies[this.marked].markedfordeathdebuff = false;
                                 }
                                 this.marked = x;
                                 enemies[this.marked].markedfordeathdebuff = true;
+                                if(this.whipchargeattack >= this.whipchargeattackmax-10 && this.deathorbs.length < 10){
+                                    //summon a death orb here, but only a maximum of 10
+                                    this.newOrb2(findposition(enemies[this.marked])[0], findposition(enemies[this.marked])[1]);
+                                }
                             }
 
                         }
@@ -702,8 +726,12 @@ Ezekiel.prototype.DIE = function(orb){
 
     }else{
         //orbit and appraoch enemy
-         this.deathorbs[orb].x = (findposition(enemies[this.targetting[orb]])[0]) + (enemies[this.targetting[orb]].size + (100 - Math.pow(2, this.angle-10))) * Math.cos(this.angle + orb*(6.34/this.orbspinners));
-        this.deathorbs[orb].y = (findposition(enemies[this.targetting[orb]])[1]) + (enemies[this.targetting[orb]].size + (100 - Math.pow(2, this.angle-10))) * Math.sin(this.angle + orb*(6.34/this.orbspinners));
+        try{
+         this.deathorbs[orb].x = (findposition(enemies[this.targetting[orb]])[0]) + (enemies[this.targetting[orb]].size + (100 - Math.pow(2, this.angle-10))) * Math.cos(this.angle*3 + orb*(6.34/this.orbspinners));
+        }catch(e){
+            return;//lets just skip this iteration...
+        }
+        this.deathorbs[orb].y = (findposition(enemies[this.targetting[orb]])[1]) + (enemies[this.targetting[orb]].size + (100 - Math.pow(2, this.angle-10))) * Math.sin(this.angle*3 + orb*(6.34/this.orbspinners));
         if(this.angle >= 19 || this.marked == null){
             this.marked = null;
             this.deathphase[orb] = 30;
@@ -759,6 +787,59 @@ Ezekiel.prototype.DIE = function(orb){
         }
      }
 
+}
+
+Ezekiel.prototype.newPhantom = function(){
+    /*
+    //for phantoms
+this.phantomshift = [];//uniquely, phantoms move relative to the marked enemy, but this doesn't mean they don't do damage to other enemies
+this.phantomsize = [];//phantoms die at 0 size
+this.phantomspeed = [];
+this.phantommaxsize = 15;
+    */
+    this.phantombox.push(new hitbox(0, 0, 0, 1000, 1));//yeah... no enemy height will save the opponent
+    this.phantomshift.push(null);//will be set up later!
+    this.phantomsize.push(1);
+    this.phantomspeed.push([0, 0]);
+}
+
+Ezekiel.prototype.phantom = function(p){
+    if(this.marked == null || this.phantomsize[p] <= 0){
+        //delete the phantom if either of these are the case
+        console.log(this.phantomsize[p])
+        this.phantombox.splice(p, 1)
+        this.phantomshift.splice(p, 1)
+        this.phantomsize.splice(p, 1)
+        this.phantomspeed.splice(p, 1)
+        return true;
+    }
+
+    //phantom doing things
+    if(this.phantomshift[p] == null){
+        //this.phantomshift[p] = [random(-200 + enemies[this.marked].size*2, 200 + enemies[this.marked].size*2), random(-200 + enemies[this.marked].size*2, 200 + enemies[this.marked].size*2) ];
+    }
+    //growing
+    if(this.phantomsize[p] <= this.phantommaxsize){
+        
+        this.phantomsize[p] = this.phantomsize[p] * 1.1;
+    }else{
+        if(this.phantomspeed[p] == [0, 0]){
+            //set the baseline
+            this.phantomspeed[p] = [this.phantomshift[p][0]/100, this.phantomshift[p][1]/100];
+        }else{
+            //speed things up
+        this.phantomspeed[p] = [[this.phantomspeed[p][0]*1.1, this.phantomspeed[p][1]*1.1]]
+        }
+    }
+
+    //moving
+    this.phantomshift[p] = [this.phantomshift[p][0] - this.phantomspeed[p][0], this.phantomshift[p][1] - this.phantomspeed[p][1]]
+
+    //phantom exists on this plane of existence!
+
+    this.phantombox[p].showbox("#ffffff44");//the definition of "WHAT KILLED ME???", but now the bosses will be complaining
+    this.phantombox[p].move(findposition(enemies[this.marked])[0] + this.phantomshift[p][0] , findposition(enemies[this.marked])[1] + this.phantomshift[p][1]);
+    this.phantombox[p].resize(this.phantomsize[p]);
 }
 
 Ezekiel.prototype.bonus = function(){
@@ -1059,15 +1140,15 @@ if(this.stance == "ATTACK"){
         }
         this.orbspinners = this.deathorbs.length;
         this.angle = (this.angle < 20)? 30:0;// an angle of 30 means we aren't ramming
-
+        if(this.angle != 0){
+    this.marked = null;//end a mark if you forced the enemy to ram
+}
     }
 }else{
     this.stance = "ATTACK"
 }
 this.cooldowns[1] = (this.angle == 0)? 20 : 30;//you have to wait at least 2/3 of a second in order to force them to ram. If they did ram, you must wait 1 second before pulling this move off again
-if(this.angle != 0){
-    this.marked = null;//end a mark if you forced the enemy to ram
-}
+
 
 }
 Ezekiel.prototype.spec3 = function(){
